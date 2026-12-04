@@ -1,6 +1,7 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PremiumCard } from '../ui';
+import { getBrandLogo } from '../../lib/brandLogos';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 
 function getBrandInitials(brand) {
@@ -17,6 +18,7 @@ function formatCount(value) {
 
 function FavoriteBrandRow({ brand, smokeCount, rank, isLast }) {
   const isTop = rank === 1;
+  const logo = getBrandLogo(brand);
 
   return (
     <View style={[styles.row, !isLast && styles.rowDivider]}>
@@ -28,9 +30,18 @@ function FavoriteBrandRow({ brand, smokeCount, rank, isLast }) {
         )}
       </View>
       <View style={[styles.avatar, isTop && styles.avatarTop]}>
-        <Text style={[styles.avatarText, isTop && styles.avatarTextTop]}>
-          {getBrandInitials(brand)}
-        </Text>
+        {logo ? (
+          <Image
+            source={logo}
+            style={styles.logo}
+            resizeMode="contain"
+            accessibilityIgnoresInvertColors
+          />
+        ) : (
+          <Text style={[styles.avatarText, isTop && styles.avatarTextTop]}>
+            {getBrandInitials(brand)}
+          </Text>
+        )}
       </View>
       <Text style={[styles.brandName, isTop && styles.brandNameTop]} numberOfLines={1}>
         {brand}
@@ -109,14 +120,19 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.textMuted,
   },
+  // Wide enough for wordmark logos; initials sit centered when there's no logo.
   avatar: {
-    width: 30,
-    height: 30,
+    width: 64,
+    height: 32,
     borderRadius: borderRadius.sm,
     backgroundColor: colors.surfaceLight,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
+  },
+  logo: {
+    width: 54,
+    height: 24,
   },
   avatarTop: {
     backgroundColor: 'rgba(200, 164, 93, 0.16)',
