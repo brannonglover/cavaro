@@ -202,7 +202,7 @@ export default function MigrationConflicts({ onDone, onDefer }) {
                             style={styles.manualInput}
                             keyboardType="number-pad"
                             placeholder="0"
-                            placeholderTextColor={colors.placeholderText}
+                            placeholderTextColor={colors.textSubtle}
                             value={
                               manualDrafts[key] ??
                               (conflict.resolution === 'manual' ? String(conflict.resolved_value ?? '') : '')
@@ -263,7 +263,7 @@ export default function MigrationConflicts({ onDone, onDefer }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.screenBg },
+  screen: { flex: 1, backgroundColor: colors.background },
   safeArea: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: spacing.xl, paddingBottom: spacing.xxl },
@@ -275,54 +275,54 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.sectionTitle,
-    color: colors.textPrimary, textAlign: 'center', marginBottom: spacing.sm,
+    color: colors.text, textAlign: 'center', marginBottom: spacing.sm,
   },
   subtitle: {
     ...typography.body,
-    color: colors.textSecondary, textAlign: 'center',
+    color: colors.textMuted, textAlign: 'center',
     lineHeight: 21, marginBottom: spacing.xl,
   },
   card: {
-    backgroundColor: colors.cardBg,
-    borderRadius: 14, borderWidth: 1, borderColor: colors.cardBorder,
+    backgroundColor: colors.surface,
+    borderRadius: 14, borderWidth: 1, borderColor: colors.border,
     padding: spacing.lg, marginBottom: spacing.lg,
   },
-  cardTitle: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
-  cardMeta: { fontSize: 13, color: colors.textSecondary, marginBottom: spacing.md },
+  cardTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
+  cardMeta: { fontSize: 13, color: colors.textMuted, marginBottom: spacing.md },
   field: { marginTop: spacing.md },
   fieldHeader: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     marginBottom: spacing.sm,
   },
-  fieldLabel: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
+  fieldLabel: { fontSize: 14, fontWeight: '600', color: colors.text },
   option: {
-    borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 10,
+    borderWidth: 1, borderColor: colors.border, borderRadius: 10,
     padding: spacing.md, marginBottom: spacing.sm,
   },
   optionActive: { borderColor: colors.gold, backgroundColor: colors.gold + '14' },
-  optionTag: { fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.6, color: colors.textSecondary },
-  optionValue: { fontSize: 15, color: colors.textPrimary, marginTop: 4 },
+  optionTag: { fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.6, color: colors.textMuted },
+  optionValue: { fontSize: 15, color: colors.text, marginTop: 4 },
   manualRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 6 },
   manualInput: {
-    flex: 1, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 8,
+    flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 8,
     paddingHorizontal: spacing.md, paddingVertical: 10,
-    fontSize: 16, color: colors.textPrimary,
+    fontSize: 16, color: colors.text,
   },
   manualSave: {
-    backgroundColor: colors.primary, borderRadius: 8,
+    backgroundColor: colors.gold, borderRadius: 8,
     paddingHorizontal: spacing.lg, paddingVertical: 11,
   },
   manualSaveText: { color: '#fff', fontWeight: '600' },
   primaryBtn: {
-    backgroundColor: colors.primary, borderRadius: 12,
+    backgroundColor: colors.gold, borderRadius: 12,
     paddingVertical: 15, alignItems: 'center', marginTop: spacing.sm,
   },
   primaryBtnDisabled: { opacity: 0.5 },
   primaryBtnText: { fontSize: 17, fontWeight: '600', color: '#fff' },
   deferBtn: { alignSelf: 'center', marginTop: spacing.lg, paddingVertical: 8 },
-  deferText: { fontSize: 15, color: colors.textSecondary },
+  deferText: { fontSize: 15, color: colors.textMuted },
   reassurance: {
-    fontSize: 12, color: colors.textSecondary,
+    fontSize: 12, color: colors.textMuted,
     textAlign: 'center', marginTop: spacing.lg, lineHeight: 17,
   },
 });

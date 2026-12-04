@@ -93,7 +93,7 @@ export default function Welcome({ onExplore, onSignIn }) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.screenBg,
+    backgroundColor: colors.background,
   },
   safeArea: {
     flex: 1,

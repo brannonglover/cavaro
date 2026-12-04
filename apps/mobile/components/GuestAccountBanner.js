@@ -45,12 +45,12 @@ const styles = StyleSheet.create({
   title: {
     ...typography.body,
     fontWeight: '600',
-    color: colors.textPrimary,
+    color: colors.text,
     marginBottom: 2,
   },
   subtitle: {
     fontSize: 13,
-    color: colors.textSecondary,
+    color: colors.textMuted,
     lineHeight: 18,
   },
 });

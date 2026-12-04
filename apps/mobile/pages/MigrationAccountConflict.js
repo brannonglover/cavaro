@@ -124,7 +124,7 @@ export default function MigrationAccountConflict() {
             disabled={!!busy}
           >
             {busy === 'confirm' ? (
-              <ActivityIndicator size="small" color={colors.textPrimary} />
+              <ActivityIndicator size="small" color={colors.text} />
             ) : (
               <Text style={styles.secondaryBtnText}>
                 Add them to {user?.email ? user.email : 'this account'} instead
@@ -143,7 +143,7 @@ export default function MigrationAccountConflict() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.screenBg },
+  screen: { flex: 1, backgroundColor: colors.background },
   safeArea: { flex: 1 },
   content: { padding: spacing.xl, paddingBottom: spacing.xxl, flexGrow: 1, justifyContent: 'center' },
   iconRing: {
@@ -154,30 +154,30 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.sectionTitle,
-    color: colors.textPrimary, textAlign: 'center', marginBottom: spacing.sm,
+    color: colors.text, textAlign: 'center', marginBottom: spacing.sm,
   },
   subtitle: {
     ...typography.body,
-    color: colors.textSecondary, textAlign: 'center',
+    color: colors.textMuted, textAlign: 'center',
     lineHeight: 21, marginBottom: spacing.xl,
   },
   primaryBtn: {
-    backgroundColor: colors.primary, borderRadius: 12,
+    backgroundColor: colors.gold, borderRadius: 12,
     paddingVertical: 15, alignItems: 'center',
   },
   primaryBtnText: { fontSize: 16, fontWeight: '600', color: '#fff' },
   secondaryBtn: {
-    borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 12,
-    paddingVertical: 15, alignItems: 'center', backgroundColor: colors.cardBg,
+    borderWidth: 1, borderColor: colors.border, borderRadius: 12,
+    paddingVertical: 15, alignItems: 'center', backgroundColor: colors.surface,
   },
-  secondaryBtnText: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
+  secondaryBtnText: { fontSize: 16, fontWeight: '600', color: colors.text },
   btnDisabled: { opacity: 0.6 },
   optionHint: {
-    fontSize: 12, color: colors.textSecondary,
+    fontSize: 12, color: colors.textMuted,
     textAlign: 'center', marginTop: spacing.sm, lineHeight: 17,
   },
   divider: {
-    height: StyleSheet.hairlineWidth, backgroundColor: colors.cardBorder,
+    height: StyleSheet.hairlineWidth, backgroundColor: colors.border,
     marginVertical: spacing.xl,
   },
 });

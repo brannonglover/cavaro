@@ -27,7 +27,7 @@ export default function MigrationConflictBanner({ onReview }) {
           Your guest collection is saved on this device until you finish merging.
         </Text>
       </View>
-      <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textSecondary} />
+      <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
     </Pressable>
   );
 }
@@ -45,6 +45,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   text: { flex: 1 },
-  title: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
-  subtitle: { fontSize: 12, color: colors.textSecondary, marginTop: 2, lineHeight: 16 },
+  title: { fontSize: 15, fontWeight: '600', color: colors.text },
+  subtitle: { fontSize: 12, color: colors.textMuted, marginTop: 2, lineHeight: 16 },
 });

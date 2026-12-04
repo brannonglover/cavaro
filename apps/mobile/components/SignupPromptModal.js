@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(5, 4, 3, 0.72)',
   },
   sheet: {
-    backgroundColor: colors.surface || colors.cardBg,
+    backgroundColor: colors.surface || colors.surface,
     borderTopLeftRadius: borderRadius.card,
     borderTopRightRadius: borderRadius.card,
     paddingHorizontal: spacing.xl,
@@ -152,13 +152,13 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.sectionTitle,
-    color: colors.textPrimary,
+    color: colors.text,
     textAlign: 'center',
     marginBottom: spacing.sm,
   },
   subtitle: {
     ...typography.body,
-    color: colors.textSecondary,
+    color: colors.textMuted,
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: spacing.xl,
