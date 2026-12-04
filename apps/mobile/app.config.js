@@ -36,7 +36,6 @@ module.exports = {
       backgroundColor: "#1a1512",
     },
     ios: {
-      supportsTablet: true,
       bundleIdentifier: "com.brannonglover.cavaro",
       buildNumber,
       // Adds the Sign In with Apple entitlement to the provisioning profile.
