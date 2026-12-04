@@ -1,5 +1,6 @@
 import { db } from '../db';
 import { getJournalEntries } from '../db/journal';
+import { formatCigarTitle } from './cigarTitle';
 
 /**
  * Journal entries enriched with cigar display fields for the Journal tab.
@@ -18,8 +19,7 @@ export async function getJournalFeed(limit = 100) {
 
   return entries.map((entry) => {
     const cigar = byId[String(entry.cigarId)] ?? {};
-    const displayTitle =
-      [cigar.brand, cigar.name].filter(Boolean).join(' ') || 'Unknown cigar';
+    const displayTitle = formatCigarTitle(cigar.brand, cigar.name);
 
     return {
       ...entry,
