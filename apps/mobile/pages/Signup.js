@@ -15,6 +15,7 @@ import { trackEvent } from '../lib/analytics';
 import { AUTH_CALLBACK_WEB_URL } from '../constants/authUrls';
 import { useAuth } from '../context/AuthContext';
 import AppleSignInButton from '../components/AppleSignInButton';
+import GoogleSignInButton from '../components/GoogleSignInButton';
 
 function isDuplicateSignupError(error) {
   if (!error) return false;
@@ -33,7 +34,7 @@ function isDuplicateSignupResponse(data) {
 }
 
 export default function Signup({ supabase, tier, onSuccess, onBack, onGoToLogin, onGoToForgotPassword }) {
-  const { setPendingPremiumSubscribe, appleAuthAvailable } = useAuth();
+  const { setPendingPremiumSubscribe } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -155,13 +156,21 @@ export default function Signup({ supabase, tier, onSuccess, onBack, onGoToLogin,
             }}
           />
 
-          {appleAuthAvailable && (
-            <View style={styles.divider}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>or sign up with email</Text>
-              <View style={styles.dividerLine} />
-            </View>
-          )}
+          <GoogleSignInButton
+            label="Continue with Google"
+            intent="signup"
+            disabled={loading}
+            onDone={() => {
+              trackEvent('guest_signup_method_selected', { method: 'google' });
+              onSuccess?.();
+            }}
+          />
+
+          <View style={styles.divider}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>or sign up with email</Text>
+            <View style={styles.dividerLine} />
+          </View>
 
           <View style={styles.inputWrap}>
             <TextInput

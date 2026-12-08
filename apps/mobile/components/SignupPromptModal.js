@@ -12,6 +12,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { GoldButton } from './ui';
 import AppleSignInButton from './AppleSignInButton';
+import GoogleSignInButton from './GoogleSignInButton';
 import { trackEvent } from '../lib/analytics';
 import { borderRadius, colors, spacing, typography } from '../theme';
 
@@ -97,6 +98,13 @@ export default function SignupPromptModal({ visible, cigarCount, onSignUp, onDis
             label="Continue with Apple"
             intent="signup"
             onDone={() => handleSignUp('apple')}
+            style={styles.authBtn}
+          />
+
+          <GoogleSignInButton
+            label="Continue with Google"
+            intent="signup"
+            onDone={() => handleSignUp('google')}
             style={styles.authBtn}
           />
 

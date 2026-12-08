@@ -1245,9 +1245,9 @@ export default function AddCigar() {
         cigarCount={cigarCount + 1}
         onSignUp={(method) => {
           setShowSignupPrompt(false);
-          // Apple signs in inline — the auth state change swaps the navigator,
-          // so there is nothing left to route. Email needs the signup screen.
-          if (method !== 'apple') requestSignup();
+          // Apple and Google sign in inline — the auth state change swaps the
+          // navigator, so there is nothing left to route. Email needs the signup screen.
+          if (method === 'email') requestSignup();
           navigation.goBack();
         }}
         onDismiss={() => {

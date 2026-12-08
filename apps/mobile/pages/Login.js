@@ -15,12 +15,13 @@ import { restoreSubscription } from '../api/subscription';
 import { useAuth } from '../context/AuthContext';
 import { trackEvent } from '../lib/analytics';
 import AppleSignInButton from '../components/AppleSignInButton';
+import GoogleSignInButton from '../components/GoogleSignInButton';
 import RestoreSubscriptionResultModal, {
   getRestoreSubscriptionAlert,
 } from '../components/RestoreSubscriptionResultModal';
 
 export default function Login({ supabase, onSuccess, onBack, restoreAfterSignIn, onGoToSignup, onGoToForgotPassword }) {
-  const { refreshTier, appleAuthAvailable } = useAuth();
+  const { refreshTier } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -43,7 +44,7 @@ export default function Login({ supabase, onSuccess, onBack, restoreAfterSignIn,
     onSuccess?.();
   };
 
-  const handleAppleDone = async () => {
+  const handleSocialDone = async () => {
     try {
       await finishSignIn();
     } catch (err) {
@@ -102,16 +103,21 @@ export default function Login({ supabase, onSuccess, onBack, restoreAfterSignIn,
             label="Continue with Apple"
             intent="signin"
             disabled={loading}
-            onDone={handleAppleDone}
+            onDone={handleSocialDone}
           />
 
-          {appleAuthAvailable && (
-            <View style={styles.divider}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>or sign in with email</Text>
-              <View style={styles.dividerLine} />
-            </View>
-          )}
+          <GoogleSignInButton
+            label="Continue with Google"
+            intent="signin"
+            disabled={loading}
+            onDone={handleSocialDone}
+          />
+
+          <View style={styles.divider}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>or sign in with email</Text>
+            <View style={styles.dividerLine} />
+          </View>
 
           <View style={styles.inputWrap}>
             <TextInput

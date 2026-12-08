@@ -8,6 +8,7 @@ import {
   isAppleAuthAvailable,
   signInWithApple as runAppleSignIn,
 } from '../lib/appleAuth';
+import { GOOGLE_CANCELED, signInWithGoogle as runGoogleSignIn } from '../lib/googleAuth';
 import { isKnownAuthedUser, isMigrationPending, rememberAuthedUser } from '../lib/authState';
 import AsyncStorage from 'expo-sqlite/kv-store';
 import { API_BASE_URL } from '../api/config';
@@ -311,6 +312,29 @@ export function AuthProvider({ children }) {
     }
   }
 
+  /**
+   * Sign in / sign up with Google. Same contract as signInWithApple: one call
+   * covers both, `intent` only labels analytics, returns false on cancel.
+   */
+  async function signInWithGoogle({ intent = 'signin' } = {}) {
+    try {
+      const { user: googleUser } = await runGoogleSignIn(supabase);
+      const known = await isKnownAuthedUser(googleUser?.id);
+      const isNewUser = !known && intent === 'signup';
+      await rememberAuthedUser(googleUser?.id);
+      trackEvent(isNewUser ? 'signup_success' : 'login_success', {
+        method: 'google',
+        device_knew_user: known,
+        ...(isNewUser ? { tier } : {}),
+      });
+      return true;
+    } catch (err) {
+      if (err?.code === GOOGLE_CANCELED) return false;
+      trackEvent('login_failed', { error: err?.message || 'google_unknown', method: 'google' });
+      throw err;
+    }
+  }
+
   // Refresh tier when app comes to foreground (e.g. returning from App Store subscription UI)
   useEffect(() => {
     if (!supabase || !user) return;
@@ -355,6 +379,7 @@ export function AuthProvider({ children }) {
     requestSignup,
     appleAuthAvailable,
     signInWithApple,
+    signInWithGoogle,
     migration,
     accountConflict,
     refreshMigrationState,
