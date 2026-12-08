@@ -3,9 +3,18 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import type { EmailOtpType } from '@supabase/supabase-js';
 import { getSupabaseBrowser, parseAuthParams } from '@/lib/supabase-browser';
 
-type View = 'loading' | 'recovery' | 'done' | 'error';
+type View = 'loading' | 'confirm' | 'recovery' | 'done' | 'error';
+
+const EXPIRED_MESSAGE =
+  'This link has already been used or has expired. If you already confirmed your email, just sign in to the Cavaro app. Otherwise, open the app and request a new email.';
+
+function friendlyAuthError(code: string | null | undefined, message: string | null | undefined) {
+  if (code === 'otp_expired' || /expired|invalid/i.test(message || '')) return EXPIRED_MESSAGE;
+  return message || 'Something went wrong. Please try again from the Cavaro app.';
+}
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -14,13 +23,16 @@ export default function AuthCallbackPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
+  const [pending, setPending] = useState<{ token_hash: string; type: EmailOtpType } | null>(null);
 
   useEffect(() => {
     const supabase = getSupabaseBrowser();
-    const { access_token, refresh_token, type, error } = parseAuthParams(window.location);
+    const { access_token, refresh_token, token_hash, type, error, error_code } = parseAuthParams(
+      window.location
+    );
 
     if (error) {
-      setMessage(error);
+      setMessage(friendlyAuthError(error_code, error));
       setView('error');
       return;
     }
@@ -31,8 +43,16 @@ export default function AuthCallbackPage() {
       return;
     }
 
+    // Link from our email template: wait for a tap before spending the one-time token,
+    // so mail security scanners that pre-open links don't invalidate it.
+    if (token_hash) {
+      setPending({ token_hash, type: (type as EmailOtpType) || 'email' });
+      setView('confirm');
+      return;
+    }
+
     if (!access_token) {
-      setMessage('This link is invalid or has expired. Request a new reset email from the Cavaro app.');
+      setMessage(EXPIRED_MESSAGE);
       setView('error');
       return;
     }
@@ -44,7 +64,7 @@ export default function AuthCallbackPage() {
       })
       .then(({ error: sessionError }) => {
         if (sessionError) {
-          setMessage(sessionError.message);
+          setMessage(friendlyAuthError(sessionError.code, sessionError.message));
           setView('error');
           return;
         }
@@ -57,6 +77,29 @@ export default function AuthCallbackPage() {
         router.replace('/success');
       });
   }, [router]);
+
+  async function handleConfirm() {
+    const supabase = getSupabaseBrowser();
+    if (!supabase || !pending) return;
+
+    setSubmitting(true);
+    const { error } = await supabase.auth.verifyOtp(pending);
+    setSubmitting(false);
+
+    if (error) {
+      setMessage(friendlyAuthError(error.code, error.message));
+      setView('error');
+      return;
+    }
+
+    if (pending.type === 'recovery') {
+      setMessage('');
+      setView('recovery');
+      return;
+    }
+
+    router.replace('/success');
+  }
 
   async function handleReset(e: React.FormEvent) {
     e.preventDefault();
@@ -95,6 +138,34 @@ export default function AuthCallbackPage() {
       <main className="min-h-screen px-6 py-16">
         <div className="mx-auto max-w-xl text-center">
           <p className="text-humidor-muted">Confirming your link…</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (view === 'confirm') {
+    const isRecovery = pending?.type === 'recovery';
+    return (
+      <main className="min-h-screen px-6 py-16">
+        <div className="mx-auto max-w-xl">
+          <div className="rounded-xl border-2 border-humidor-border bg-humidor-card p-8 text-center">
+            <h1 className="font-sans text-2xl font-semibold text-humidor-cream">
+              {isRecovery ? 'Reset your password' : 'Confirm your email'}
+            </h1>
+            <p className="mt-3 text-humidor-muted">
+              {isRecovery
+                ? 'Tap below to continue and choose a new password.'
+                : 'Tap below to finish setting up your Cavaro account.'}
+            </p>
+            <button
+              type="button"
+              onClick={handleConfirm}
+              disabled={submitting}
+              className="mt-8 inline-block rounded-xl bg-humidor-primary px-8 py-3 font-semibold text-humidor-bg transition-colors hover:bg-humidor-primary-light disabled:opacity-70"
+            >
+              {submitting ? 'Confirming…' : isRecovery ? 'Continue' : 'Confirm my email'}
+            </button>
+          </div>
         </div>
       </main>
     );

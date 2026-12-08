@@ -14,6 +14,7 @@ import colors from '../theme/colors';
 import { restoreSubscription } from '../api/subscription';
 import { useAuth } from '../context/AuthContext';
 import { trackEvent } from '../lib/analytics';
+import { isEmailNotConfirmedError, resendConfirmationEmail } from '../lib/resendConfirmation';
 import AppleSignInButton from '../components/AppleSignInButton';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import RestoreSubscriptionResultModal, {
@@ -73,6 +74,25 @@ export default function Login({ supabase, onSuccess, onBack, restoreAfterSignIn,
       await finishSignIn();
     } catch (err) {
       trackEvent('login_failed', { error: err.message || 'unknown' });
+      if (isEmailNotConfirmedError(err)) {
+        Alert.alert(
+          'Confirm your email',
+          `Your account isn't confirmed yet. Tap the link we emailed to ${e}, or get a new one.`,
+          [
+            { text: 'OK', style: 'cancel' },
+            {
+              text: 'Resend email',
+              onPress: () =>
+                resendConfirmationEmail(supabase, e, 'login')
+                  .then(() => Alert.alert('Email sent', `We sent a new confirmation link to ${e}.`))
+                  .catch((resendErr) =>
+                    Alert.alert('Could not resend', resendErr.message || 'Please try again in a minute.')
+                  ),
+            },
+          ]
+        );
+        return;
+      }
       Alert.alert('Sign in failed', err.message || 'Please check your credentials.');
     } finally {
       setLoading(false);

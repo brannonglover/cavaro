@@ -13,6 +13,7 @@ import {
 import colors from '../theme/colors';
 import { trackEvent } from '../lib/analytics';
 import { AUTH_CALLBACK_WEB_URL } from '../constants/authUrls';
+import { resendConfirmationEmail } from '../lib/resendConfirmation';
 import { useAuth } from '../context/AuthContext';
 import AppleSignInButton from '../components/AppleSignInButton';
 import GoogleSignInButton from '../components/GoogleSignInButton';
@@ -40,6 +41,7 @@ export default function Signup({ supabase, tier, onSuccess, onBack, onGoToLogin,
   const [loading, setLoading] = useState(false);
   const [checkEmailFor, setCheckEmailFor] = useState(null);
   const [alreadyHasAccount, setAlreadyHasAccount] = useState(false);
+  const [resending, setResending] = useState(false);
 
   const handleSignup = async () => {
     const e = email.trim();
@@ -119,6 +121,25 @@ export default function Signup({ supabase, tier, onSuccess, onBack, onGoToLogin,
               }}
             >
               <Text style={styles.buttonText}>Go to sign in</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.linkBtn, { marginTop: 12, alignSelf: 'center' }]}
+              disabled={resending}
+              onPress={async () => {
+                setResending(true);
+                try {
+                  await resendConfirmationEmail(supabase, checkEmailFor, 'signup_check_email');
+                  Alert.alert('Email sent', `We sent a new confirmation link to ${checkEmailFor}.`);
+                } catch (err) {
+                  Alert.alert('Could not resend', err.message || 'Please try again in a minute.');
+                } finally {
+                  setResending(false);
+                }
+              }}
+            >
+              <Text style={styles.linkText}>
+                {resending ? 'Sending…' : "Didn't get it? Resend email"}
+              </Text>
             </Pressable>
           </View>
         </SafeAreaView>

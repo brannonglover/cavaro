@@ -45,11 +45,14 @@ The mobile app uses local assets named `logo-wd.png` / `logo-wo.png` in `cavaro/
 
 Both templates use:
 
-- `{{ .ConfirmationURL }}` — magic link (signup confirmation or password recovery)
+- `{{ .TokenHash }}` — the one-time token, sent to our own page as
+  `https://cavaroapp.com/auth/callback?token_hash={{ .TokenHash }}&type=email` (signup) or `&type=recovery` (password reset)
 - `{{ .SiteURL }}` — your Supabase project Site URL (should be `https://cavaroapp.com`)
 - `{{ .Email }}` — recipient email address
 
 Do not modify these variable names; Supabase replaces them at send time.
+
+**Why not `{{ .ConfirmationURL }}`?** That link spends the one-time token the moment anything opens it. Mail security scanners (Outlook Safe Links, corporate gateways, some Gmail setups) open every link in an email, so by the time the user taps it they get "Email link is invalid or has expired". Our `/auth/callback` page only calls `verifyOtp` when the user taps **Confirm my email**, so a scanner's visit does nothing.
 
 ## How to apply in Supabase Dashboard
 
@@ -78,7 +81,7 @@ If using Supabase's built-in email (not custom SMTP), configure the sender in **
 1. In **Authentication** → **Users**, create a test user or use the app's sign-up / forgot-password flow.
 2. Confirm the email renders correctly on mobile (Gmail, Apple Mail) and desktop (Outlook, Gmail web).
 3. Confirm the Cavaro logo appears at the top (not a broken image). If missing, check the `<img src>` in Supabase matches `https://cavaroapp.com/cavaro-logo-wd.png` exactly.
-4. Verify the CTA link opens `https://cavaroapp.com/auth/callback` and completes the flow.
+4. Verify the CTA link opens `https://cavaroapp.com/auth/callback?token_hash=…`, shows a **Confirm my email** (or **Continue**) button, and tapping it completes the flow.
 
 ## Notes
 
