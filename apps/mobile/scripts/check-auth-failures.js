@@ -6,7 +6,7 @@
  */
 
 const POSTHOG_HOST = 'https://us.posthog.com';
-const PROJECT_ID = '350420';
+const PROJECT_ID = '794853';
 const API_KEY = process.env.POSTHOG_PERSONAL_API_KEY;
 
 if (!API_KEY) {

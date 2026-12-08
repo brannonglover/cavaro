@@ -18,6 +18,10 @@ import ResetPassword from './pages/ResetPassword';
 import UpgradeToPremiumModal from './components/UpgradeToPremiumModal';
 import { AUTH_CALLBACK_APP_URL } from './constants/authUrls';
 import { colors } from './theme';
+import { initAnalytics } from './lib/analytics';
+
+// Start analytics at launch, before auth, so every open is recorded.
+initAnalytics();
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 

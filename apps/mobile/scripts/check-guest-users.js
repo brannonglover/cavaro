@@ -11,7 +11,7 @@ const { homedir } = require('node:os');
 const { join } = require('node:path');
 
 const POSTHOG_HOST = 'https://us.posthog.com';
-const PROJECT_ID = '350420';
+const PROJECT_ID = '794853';
 // Key comes from the environment, or from a key file outside the repo so it
 // never lands in git or in shell history. Never put it in .env* — those are
 // client-side and EXPO_PUBLIC_* values get inlined into shipped builds.
