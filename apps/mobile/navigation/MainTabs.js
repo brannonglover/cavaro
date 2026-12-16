@@ -68,7 +68,10 @@ export default function MainTabs() {
         listeners={({ navigation }) => ({
           // My Taste deep-links into TasteSearch and leaves that nested route
           // sticky on this tab — always land on Home on tab press.
-          tabPress: () => {
+          // preventDefault: the tab bar's default re-navigates with the tab's
+          // stale route.params, which would undo this.
+          tabPress: (e) => {
+            e.preventDefault();
             navigation.navigate('Home', { screen: 'HomeMain' });
           },
         })}
@@ -83,7 +86,10 @@ export default function MainTabs() {
         listeners={({ navigation }) => ({
           // Home / Taste Search deep-link into AddCigar and leave that nested route
           // sticky on this tab — always land on the inventory list on tab press.
-          tabPress: () => {
+          // preventDefault: the tab bar's default re-navigates with the tab's
+          // stale route.params ({ screen: 'AddCigar' }), which would undo this.
+          tabPress: (e) => {
+            e.preventDefault();
             navigation.navigate('Humidors', { screen: 'CavaroList' });
           },
         })}
