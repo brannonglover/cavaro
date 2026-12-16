@@ -1,56 +1,57 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { colors, spacing, typography } from '../theme';
+import { colors, spacing } from '../theme';
 
+/**
+ * A slim one-line reminder that the user is a guest. Deliberately quiet (no
+ * card fill, muted copy, one gold call to action) so it stays visible on Home
+ * without competing with the content below it.
+ */
 export default function GuestAccountBanner({ onCreateAccount }) {
   return (
-    <Pressable style={styles.card} onPress={onCreateAccount}>
-      <View style={styles.iconWrap}>
-        <MaterialCommunityIcons name="cloud-upload-outline" size={22} color={colors.gold} />
-      </View>
-      <View style={styles.textWrap}>
-        <Text style={styles.title}>Using Cavaro as a guest</Text>
-        <Text style={styles.subtitle}>
-          Create an account to back up your collection and access it across devices.
-        </Text>
-      </View>
-      <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
+    <Pressable
+      style={({ pressed }) => [styles.strip, pressed && styles.pressed]}
+      onPress={onCreateAccount}
+      accessibilityRole="button"
+      accessibilityLabel="Guest mode. Sign up to back up your collection."
+      hitSlop={4}
+    >
+      <MaterialCommunityIcons name="cloud-upload-outline" size={16} color={colors.goldMuted} />
+      <Text style={styles.message} numberOfLines={1}>
+        Guest mode · Back up your collection
+      </Text>
+      <Text style={styles.action}>Sign up</Text>
+      <MaterialCommunityIcons name="chevron-right" size={16} color={colors.gold} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  strip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.surfaceWarm || '#2A1E14',
-    borderRadius: 14,
+    alignSelf: 'center',
+    gap: spacing.xs + 2,
+    paddingVertical: spacing.xs + 2,
+    paddingLeft: spacing.md - 4,
+    paddingRight: spacing.sm,
+    borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.gold + '33',
-    padding: spacing.md,
-    gap: spacing.sm,
+    borderColor: colors.gold + '40',
     marginBottom: spacing.lg,
   },
-  iconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.gold + '1A',
-    alignItems: 'center',
-    justifyContent: 'center',
+  pressed: {
+    backgroundColor: colors.gold + '14',
   },
-  textWrap: {
-    flex: 1,
-  },
-  title: {
-    ...typography.body,
-    fontWeight: '600',
-    color: colors.text,
-    marginBottom: 2,
-  },
-  subtitle: {
+  message: {
+    flexShrink: 1,
     fontSize: 13,
     color: colors.textMuted,
-    lineHeight: 18,
+  },
+  action: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.gold,
+    marginLeft: spacing.xs,
   },
 });

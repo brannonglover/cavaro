@@ -1,6 +1,6 @@
 import { db, getHumidors } from '../db';
 import { getCellaredItemsWithProgress } from './cellaring';
-import { getCigarDisplayAssets } from './cigarImage';
+import { getCigarDisplayAssets, productImageUrl } from './cigarImage';
 import { getSmokeRecommendation } from './smokeRecommendation';
 
 function getGreeting() {
@@ -8,6 +8,66 @@ function getGreeting() {
   if (hour < 12) return 'Good morning';
   if (hour < 17) return 'Good afternoon';
   return 'Good evening';
+}
+
+const DISCOVER_LIMIT = 10;
+
+/** Small seeded PRNG so the Discover picks hold steady for a day. */
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function dailySeed(date = new Date()) {
+  return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+}
+
+/**
+ * Catalog cigars for the empty Home's Discover row: only ones with a real
+ * product photo, one per brand, shuffled once per day so the row changes
+ * daily but does not jump around between visits. Empty until the catalog
+ * cache has synced.
+ */
+export async function getDiscoverCigars(limit = DISCOVER_LIMIT) {
+  let rows;
+  try {
+    rows = await db.getAllAsync(`
+      SELECT * FROM cigar_catalog
+      WHERE COALESCE(image, '') != ''
+      ORDER BY brand, name, length
+    `);
+  } catch {
+    return [];
+  }
+
+  const byBrand = new Map();
+  for (const row of rows || []) {
+    if (!productImageUrl(row.image)) continue;
+    const brand = row.brand?.trim();
+    if (!brand) continue;
+    if (!byBrand.has(brand)) byBrand.set(brand, []);
+    const list = byBrand.get(brand);
+    // Keep one size per blend.
+    if (!list.some((other) => other.name === row.name)) list.push(row);
+  }
+
+  const random = seededRandom(dailySeed());
+  const shuffle = (items) => {
+    const out = items.slice();
+    for (let i = out.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  };
+
+  return shuffle([...byBrand.values()].map((blends) => shuffle(blends)[0])).slice(0, limit);
 }
 
 /**
@@ -67,6 +127,8 @@ export async function getHomeDashboard() {
     };
   }
 
+  const isEmpty = inventoryCount === 0 && cellaredCount === 0 && smokedCount === 0;
+
   return {
     greeting: getGreeting(),
     inventoryCount,
@@ -77,6 +139,7 @@ export async function getHomeDashboard() {
     readyFromCellar,
     cellaringInProgress,
     smokeRecommendation: enrichedSmokeRecommendation,
-    isEmpty: inventoryCount === 0 && cellaredCount === 0 && smokedCount === 0,
+    isEmpty,
+    discoverCigars: isEmpty ? await getDiscoverCigars() : [],
   };
 }

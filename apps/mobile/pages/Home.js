@@ -4,6 +4,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import {
   AtAGlanceStatsRow,
   CellarEmptyCard,
+  DiscoverCigarsRow,
   HomeHeader,
   HumidorSnapshotCard,
   SmokeRecommendationCard,
@@ -92,6 +93,10 @@ export default function Home() {
     trackEvent('taste_search_opened', { source });
     navigation.navigate('TasteSearch');
   };
+  const openDiscoverCigar = (cigar) => {
+    trackEvent('home_discover_opened', { brand: cigar.brand });
+    navigation.navigate('TasteSearchDetail', { cigar });
+  };
   const openStat = (key) => {
     if (key === 'inventory') {
       openHumidors(INVENTORY_SEGMENTS.ALL);
@@ -139,16 +144,23 @@ export default function Home() {
     return (
       <ScreenContainer scroll contentContainerStyle={styles.scrollContent}>
         <HomeHeader greeting={dashboard.greeting} onAddCigar={addFirstCigar} onCreateAccount={requestSignup} />
+        {isGuest && <GuestAccountBanner onCreateAccount={requestSignup} />}
         <EmptyState
           icon="smoking"
           title="Welcome to Cavaro"
           message="Start by adding your first cigar and building your personal cigar profile."
           actionLabel="Add First Cigar"
           onAction={addFirstCigar}
+          style={styles.welcome}
         />
         <TasteSearchShortcutCard
           onPress={() => openTasteSearch('home_empty')}
-          style={styles.sectionCard}
+          style={styles.emptySection}
+        />
+        <DiscoverCigarsRow
+          cigars={dashboard.discoverCigars}
+          onPressCigar={openDiscoverCigar}
+          style={styles.emptySection}
         />
       </ScreenContainer>
     );
@@ -260,6 +272,18 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   sectionCard: {
+    marginBottom: spacing.xl,
+  },
+  // EmptyState otherwise grows to fill the screen and centers itself with
+  // 48pt of padding; here it takes its own height. With the header's 24pt
+  // margin, every gap in the empty layout is 32pt.
+  welcome: {
+    flex: 0,
+    minHeight: 0,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xl,
+  },
+  emptySection: {
     marginBottom: spacing.xl,
   },
   cellarSection: {
