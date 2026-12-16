@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, useDeferredValue } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   Alert,
   ActionSheetIOS,
   ActivityIndicator,
+  Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
@@ -27,7 +28,6 @@ import colors from '../theme/colors';
 import { pickCigarImage, takeCigarPhoto } from '../utils/imagePicker';
 import DatePickerField, { getTodayDateString } from '../components/DatePickerField';
 import CreatableSelectField from '../components/CreatableSelectField';
-import SelectSheetField from '../components/SelectSheetField';
 import UpgradeToPremiumModal from '../components/UpgradeToPremiumModal';
 import SignupPromptModal from '../components/SignupPromptModal';
 import { trackCigarAdded, trackEvent } from '../lib/analytics';
@@ -44,6 +44,7 @@ import {
   catalogState,
   progressStage,
 } from '../lib/addCigarValidation';
+import { buildCigarIndex, searchCigars, splitQueryForCustom, COMMON_SIZES } from '../lib/cigarSearch';
 
 const SUGGESTION_SCROLL_PADDING = 220;
 
@@ -88,6 +89,17 @@ export default function AddCigar() {
   const [customImage, setCustomImage] = useState('');
   const [customQuantity, setCustomQuantity] = useState('1');
 
+  // One-box search: what the user typed, and whether the optional fields are open.
+  const [searchQuery, setSearchQuery] = useState('');
+  const deferredQuery = useDeferredValue(searchQuery);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
+  const [showCustomMore, setShowCustomMore] = useState(false);
+  const searchInputRef = useRef(null);
+  const searchQueryRef = useRef('');
+  useEffect(() => {
+    searchQueryRef.current = searchQuery;
+  }, [searchQuery]);
+
   // Catalog data
   const [data, setData] = useState([]);
   const [brandArr, setBrandArr] = useState([]);
@@ -123,8 +135,7 @@ export default function AddCigar() {
   const wrapperFieldRef = useRef(null);
   const binderFieldRef = useRef(null);
   const fillerFieldRef = useRef(null);
-  const brandFieldRef = useRef(null);
-  const nameFieldRef = useRef(null);
+  const pickerFieldRef = useRef(null);
   const sizeFieldRef = useRef(null);
 
   const scrollFieldIntoView = useCallback((fieldRef) => {
@@ -155,7 +166,8 @@ export default function AddCigar() {
    * Add button sits below every field it validates.
    */
   const focusFirstMissingField = useCallback((missing = []) => {
-    const refs = { brand: brandFieldRef, name: nameFieldRef, size: sizeFieldRef };
+    // Brand and name are both chosen through the one search box.
+    const refs = { brand: pickerFieldRef, name: pickerFieldRef, size: sizeFieldRef };
     const field = refs[missing[0]]?.current;
     const scroll = scrollViewRef.current;
     if (!field || !scroll) return;
@@ -311,11 +323,16 @@ export default function AddCigar() {
         // A successful save navigates away too — that is not abandonment.
         if (completedAddRef.current) return;
         const { brand, name, size, custom } = selectionRef.current;
+        const stage = progressStage({ brand, name, size, attempted: attemptedAddRef.current });
+        const hadSearch = !custom && !!searchQueryRef.current.trim();
+        // Passing through without typing or picking anything (tab-hopping) is not
+        // abandoning the form; counting it buried the real drop-offs.
+        if (stage === 'nothing_selected' && !hadSearch) return;
         trackEvent('add_cigar_abandoned', {
           is_guest: !!isGuest,
           entry_point: entryPoint,
           add_method: custom ? 'custom' : 'catalog',
-          progress_stage: progressStage({ brand, name, size, attempted: attemptedAddRef.current }),
+          progress_stage: stage === 'nothing_selected' ? 'searched' : stage,
         });
       };
     }, [enforceLimit, loadCatalog, isGuest, entryPoint])
@@ -426,6 +443,86 @@ export default function AddCigar() {
       setCigarFiller(first.filler || '');
     }
   }, [cigarBrand, cigarName, data]);
+
+  // One-box search over the catalog, grouped into one entry per brand + name.
+  const cigarIndex = useMemo(() => buildCigarIndex(data), [data]);
+  const searchResults = useMemo(
+    () => searchCigars(cigarIndex, deferredQuery),
+    [cigarIndex, deferredQuery]
+  );
+  const hasPickedCigar = !!(cigarBrand && cigarName);
+  const pickedEntry = useMemo(
+    () => (hasPickedCigar ? cigarIndex.find((e) => e.brand === cigarBrand && e.name === cigarName) : null),
+    [cigarIndex, cigarBrand, cigarName, hasPickedCigar]
+  );
+  const pickedImage = cigarImage || productImageUrl(pickedEntry?.image) || '';
+
+  // Most cigars come in one size; pick it so the user goes straight to Add.
+  useEffect(() => {
+    if (!cigarSize && cigarSizeArr.length === 1) handleSizeChange(cigarSizeArr[0].value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cigarSizeArr, cigarSize]);
+
+  // Record searches that find nothing once the user stops typing, so catalog
+  // gaps show up in PostHog. One event per settled query.
+  const trackedNoResultsRef = useRef('');
+  useEffect(() => {
+    const q = deferredQuery.trim();
+    if (q.length < 2 || searchResults.length > 0 || catalogStatus !== 'ready') return undefined;
+    const timer = setTimeout(() => {
+      if (trackedNoResultsRef.current === q) return;
+      trackedNoResultsRef.current = q;
+      trackEvent('add_cigar_search_no_results', {
+        is_guest: !!isGuest,
+        entry_point: entryPoint,
+        query_length: q.length,
+      });
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [deferredQuery, searchResults.length, catalogStatus, isGuest, entryPoint]);
+
+  function selectSearchResult(entry, rank) {
+    Keyboard.dismiss();
+    handleBrandChange(entry.brand);
+    handleNameChange(entry.name);
+    trackEvent('add_cigar_search_result_selected', {
+      is_guest: !!isGuest,
+      entry_point: entryPoint,
+      result_rank: rank,
+      query_length: searchQuery.trim().length,
+      size_count: entry.sizeCount,
+    });
+  }
+
+  function clearPickedCigar() {
+    handleBrandChange('');
+    setTimeout(() => searchInputRef.current?.focus(), 50);
+  }
+
+  /** Opens hand entry, carrying over whatever the user had typed in search. */
+  function openCustomFromSearch(source) {
+    const { brand, name } = splitQueryForCustom(
+      searchQuery,
+      brandArr.map((b) => b.value)
+    );
+    if (brand && !customBrand) setCustomBrand(brand);
+    if (name && !customName) setCustomName(name);
+    openCustom(source);
+  }
+
+  /** Splits an encoded size option ("Toro::6x52") into its two parts. */
+  function sizeParts(value) {
+    return value.includes('::')
+      ? { sizeName: value.split('::')[0], length: value.split('::').slice(1).join('::') }
+      : { sizeName: '', length: value };
+  }
+
+  function isSizeSelected(value) {
+    if (!cigarSize) return false;
+    if (cigarSize === value) return true;
+    // Prefill from Search stores a bare length; treat the matching chip as chosen.
+    return !cigarSize.includes('::') && sizeParts(value).length === cigarSize;
+  }
 
   function resolveCatalogSelection() {
     const sizeName = cigarSize.includes('::') ? cigarSize.split('::')[0] : '';
@@ -590,7 +687,11 @@ export default function AddCigar() {
     const reason = validationReason({ missing });
     if (reason) {
       setInvalidFields(missing);
-      setValidationHint(missingFieldsMessage(missing));
+      setValidationHint(
+        missing.includes('brand') || missing.includes('name')
+          ? 'Search for your cigar and pick it from the list to continue.'
+          : 'Pick a size to continue.'
+      );
       focusFirstMissingField(missing);
       trackEvent('add_cigar_validation_failed', {
         is_guest: !!isGuest,
@@ -849,7 +950,7 @@ export default function AddCigar() {
             Add Cigar{enforceLimit ? ` (${cigarCount}/${FREE_CIGAR_LIMIT})` : ''}
           </Text>
           {!showCustom ? (
-            <Pressable onPress={() => openCustom('header')} style={styles.headerActionBtn} hitSlop={12}>
+            <Pressable onPress={() => openCustomFromSearch('header')} style={styles.headerActionBtn} hitSlop={12}>
               <Text style={styles.switchLinkText}>+ Add new</Text>
             </Pressable>
           ) : (
@@ -878,8 +979,7 @@ export default function AddCigar() {
           {!showCustom ? (
             <>
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Select from catalog</Text>
-                <Text style={styles.sectionSubtitle}>Choose brand, name, and size from the database</Text>
+                <Text style={styles.sectionTitle}>What are you adding?</Text>
               </View>
 
               {catalogStatus === 'loading' ? (
@@ -915,159 +1015,257 @@ export default function AddCigar() {
                 </View>
               ) : null}
 
-              <View ref={brandFieldRef} collapsable={false}>
-                <SelectSheetField
-                  label="Brand"
-                  value={cigarBrand || ''}
-                  items={brandArr}
-                  onChange={handleBrandChange}
-                  placeholder={
-                    catalogStatus === 'loading'
-                      ? 'Loading brands…'
-                      : catalogStatus === 'ready'
-                        ? 'Select brand'
-                        : 'Catalog unavailable'
-                  }
-                  searchPlaceholder="Search brands"
-                  disabled={catalogStatus !== 'ready'}
-                  emptyText="No brands available"
-                />
-                {invalidFields.includes('brand') ? (
-                  <Text style={styles.fieldError}>Brand is required</Text>
-                ) : null}
-              </View>
-
-              <View ref={nameFieldRef} collapsable={false}>
-                <SelectSheetField
-                  label="Cigar name"
-                  value={cigarName || ''}
-                  items={cigarNameArr}
-                  onChange={handleNameChange}
-                  placeholder={
-                    !cigarBrand
-                      ? 'Select a brand first'
-                      : cigarNameArr.length
-                        ? 'Select cigar'
-                        : 'No cigars for this brand'
-                  }
-                  searchPlaceholder="Search cigars"
-                  disabled={!cigarBrand || cigarNameArr.length === 0}
-                  emptyText="No cigars for this brand"
-                />
-                {invalidFields.includes('name') ? (
-                  <Text style={styles.fieldError}>Cigar name is required</Text>
-                ) : null}
-              </View>
-
-              <View style={styles.field}>
-                <Text style={styles.label}>Line / Series (optional)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={cigarLine}
-                  onChangeText={setCigarLine}
-                  placeholder="e.g. Blue Label, Series JJ"
-                  placeholderTextColor={colors.placeholderText}
-                  autoCapitalize="words"
-                />
-              </View>
-
-              <View ref={sizeFieldRef} collapsable={false}>
-                <SelectSheetField
-                  label="Size"
-                  value={cigarSize || ''}
-                  items={cigarSizeArr}
-                  onChange={handleSizeChange}
-                  placeholder={cigarName ? 'Select size' : 'Select a cigar first'}
-                  searchPlaceholder="Search sizes"
-                  disabled={!cigarName || cigarSizeArr.length === 0}
-                  emptyText="No sizes for this cigar"
-                />
-                {invalidFields.includes('size') ? (
-                  <Text style={styles.fieldError}>Size is required</Text>
-                ) : null}
-              </View>
-
-              <View style={styles.field}>
-                <Text style={styles.label}>Quantity</Text>
-                <TextInput
-                  style={styles.input}
-                  value={cigarQuantity}
-                  onChangeText={setCigarQuantity}
-                  placeholder="1"
-                  placeholderTextColor={colors.placeholderText}
-                  keyboardType="number-pad"
-                />
-              </View>
-
-              <DatePickerField
-                label="Date added to Cavaro"
-                value={dateAdded}
-                onChange={setDateAdded}
-                placeholder="Today"
-                optional={false}
-              />
-
-              {(cigarDescription || cigarWrapper || cigarBinder || cigarFiller) && (
-                <View style={styles.detailsCard}>
-                  <Text style={styles.detailsTitle}>Blend details</Text>
-                  {cigarDescription ? (
-                    <Text style={styles.detailsText}>{cigarDescription}</Text>
+              {catalogStatus === 'ready' || hasPickedCigar ? (
+                <View ref={pickerFieldRef} collapsable={false}>
+                  {hasPickedCigar ? (
+                    <View style={styles.pickedCard}>
+                      {pickedImage ? (
+                        <Image source={{ uri: pickedImage }} style={styles.pickedImage} />
+                      ) : null}
+                      <View style={styles.pickedText}>
+                        <Text style={styles.pickedBrand} numberOfLines={1}>{cigarBrand}</Text>
+                        <Text style={styles.pickedName} numberOfLines={2}>{cigarName}</Text>
+                        {cigarLine && cigarLine !== cigarName ? (
+                          <Text style={styles.pickedLine} numberOfLines={1}>{cigarLine}</Text>
+                        ) : null}
+                      </View>
+                      <Pressable
+                        onPress={clearPickedCigar}
+                        hitSlop={10}
+                        accessibilityRole="button"
+                        accessibilityLabel="Choose a different cigar"
+                      >
+                        <Text style={styles.changeText}>Change</Text>
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <>
+                      <TextInput
+                        ref={searchInputRef}
+                        style={[styles.input, styles.searchInput, invalidFields.includes('brand') && styles.inputError]}
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        placeholder="Search, e.g. Padrón 1964 or Opus X"
+                        placeholderTextColor={colors.placeholderText}
+                        autoCorrect={false}
+                        autoCapitalize="none"
+                        returnKeyType="search"
+                        clearButtonMode="while-editing"
+                        accessibilityLabel="Search for a cigar"
+                      />
+                      {searchQuery.trim().length < 2 ? (
+                        <Text style={styles.searchHint}>
+                          Type a brand, a name, or both. You&apos;ll pick the size next.
+                        </Text>
+                      ) : searchResults.length ? (
+                        <View style={styles.resultsList}>
+                          {searchResults.map((entry, i) => {
+                            const thumb = productImageUrl(entry.image);
+                            return (
+                              <Pressable
+                                key={entry.key}
+                                onPress={() => selectSearchResult(entry, i + 1)}
+                                style={({ pressed }) => [
+                                  styles.resultRow,
+                                  i === searchResults.length - 1 && styles.resultRowLast,
+                                  pressed && styles.resultRowPressed,
+                                ]}
+                                accessibilityRole="button"
+                              >
+                                {thumb ? (
+                                  <Image source={{ uri: thumb }} style={styles.resultThumb} />
+                                ) : (
+                                  <View style={[styles.resultThumb, styles.resultThumbEmpty]} />
+                                )}
+                                <View style={styles.resultText}>
+                                  <Text style={styles.resultName} numberOfLines={1}>{entry.name}</Text>
+                                  <Text style={styles.resultMeta} numberOfLines={1}>
+                                    {entry.brand}
+                                    {entry.sizeCount > 1 ? ` · ${entry.sizeCount} sizes` : ''}
+                                  </Text>
+                                </View>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      ) : (
+                        <View style={styles.noResults}>
+                          <Text style={styles.noResultsText}>
+                            No match for “{searchQuery.trim()}” in the catalog.
+                          </Text>
+                          <Pressable onPress={() => openCustomFromSearch('search_no_results')} hitSlop={8}>
+                            <Text style={styles.noticeBtnText}>Add it by hand</Text>
+                          </Pressable>
+                        </View>
+                      )}
+                    </>
+                  )}
+                  {invalidFields.includes('brand') || invalidFields.includes('name') ? (
+                    <Text style={styles.fieldErrorInline}>Pick your cigar from the search results</Text>
                   ) : null}
-                  <View style={styles.detailsRow}>
-                    {cigarWrapper ? (
-                      <Text style={styles.detailItem}><Text style={styles.detailLabel}>Wrapper:</Text> {cigarWrapper}</Text>
-                    ) : null}
-                    {cigarBinder ? (
-                      <Text style={styles.detailItem}><Text style={styles.detailLabel}>Binder:</Text> {cigarBinder}</Text>
-                    ) : null}
-                    {cigarFiller ? (
-                      <Text style={styles.detailItem}><Text style={styles.detailLabel}>Filler:</Text> {cigarFiller}</Text>
+                </View>
+              ) : null}
+
+              {hasPickedCigar ? (
+                <>
+                  <View ref={sizeFieldRef} collapsable={false} style={styles.field}>
+                    <Text style={styles.label}>Size</Text>
+                    {cigarSizeArr.length ? (
+                      <View style={styles.chipWrap}>
+                        {cigarSizeArr.map((opt) => {
+                          const { sizeName, length } = sizeParts(opt.value);
+                          const selected = isSizeSelected(opt.value);
+                          return (
+                            <Pressable
+                              key={opt.value}
+                              onPress={() => handleSizeChange(opt.value)}
+                              style={[styles.chip, selected && styles.chipSelected]}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected }}
+                            >
+                              {sizeName ? (
+                                <Text style={[styles.chipTitle, selected && styles.chipTextSelected]}>{sizeName}</Text>
+                              ) : null}
+                              <Text
+                                style={[
+                                  sizeName ? styles.chipSub : styles.chipTitle,
+                                  selected && styles.chipTextSelected,
+                                ]}
+                              >
+                                {length}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    ) : (
+                      <Text style={styles.searchHint}>No sizes listed for this cigar.</Text>
+                    )}
+                    {invalidFields.includes('size') ? (
+                      <Text style={styles.fieldErrorInline}>Pick a size</Text>
                     ) : null}
                   </View>
-                </View>
-              )}
 
-              <View style={styles.field}>
-                <Text style={styles.label}>Photo (optional)</Text>
-                <Pressable style={styles.imagePickerBtn} onPress={() => handleAddImage(setCigarImage)}>
-                  {cigarImage ? (
-                    <Image source={{ uri: cigarImage }} style={styles.previewImage} />
-                  ) : (
-                    <Text style={styles.imagePickerText}>📷 Take photo or choose from library</Text>
-                  )}
-                </Pressable>
-                {cigarImage ? (
-                  <Pressable onPress={() => setCigarImage('')} style={styles.removeImageBtn}>
-                    <Text style={styles.removeImageText}>Remove photo</Text>
+                  <Pressable
+                    onPress={() => setShowMoreDetails((v) => !v)}
+                    style={styles.moreToggle}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: showMoreDetails }}
+                  >
+                    <Text style={styles.moreToggleText}>
+                      {showMoreDetails ? 'Hide details' : 'More details'}
+                    </Text>
+                    {!showMoreDetails ? (
+                      <Text style={styles.moreSummary}>
+                        Qty {Math.max(1, parseInt(cigarQuantity, 10) || 1)}
+                        {dateAdded === getTodayDateString() ? ' · added today' : ` · added ${dateAdded}`}
+                        {cigarImage ? ' · photo' : ''}
+                      </Text>
+                    ) : null}
                   </Pressable>
-                ) : null}
-              </View>
+
+                  {showMoreDetails ? (
+                    <>
+                      <View style={styles.field}>
+                        <Text style={styles.label}>Quantity</Text>
+                        <TextInput
+                          style={styles.input}
+                          value={cigarQuantity}
+                          onChangeText={setCigarQuantity}
+                          placeholder="1"
+                          placeholderTextColor={colors.placeholderText}
+                          keyboardType="number-pad"
+                        />
+                      </View>
+
+                      <DatePickerField
+                        label="Date added to Cavaro"
+                        value={dateAdded}
+                        onChange={setDateAdded}
+                        placeholder="Today"
+                        optional={false}
+                      />
+
+                      <View style={styles.field}>
+                        <Text style={styles.label}>Line / Series (optional)</Text>
+                        <TextInput
+                          style={styles.input}
+                          value={cigarLine}
+                          onChangeText={setCigarLine}
+                          placeholder="e.g. Blue Label, Series JJ"
+                          placeholderTextColor={colors.placeholderText}
+                          autoCapitalize="words"
+                        />
+                      </View>
+
+                      {(cigarDescription || cigarWrapper || cigarBinder || cigarFiller) && (
+                        <View style={styles.detailsCard}>
+                          <Text style={styles.detailsTitle}>Blend details</Text>
+                          {cigarDescription ? (
+                            <Text style={styles.detailsText}>{cigarDescription}</Text>
+                          ) : null}
+                          <View style={styles.detailsRow}>
+                            {cigarWrapper ? (
+                              <Text style={styles.detailItem}><Text style={styles.detailLabel}>Wrapper:</Text> {cigarWrapper}</Text>
+                            ) : null}
+                            {cigarBinder ? (
+                              <Text style={styles.detailItem}><Text style={styles.detailLabel}>Binder:</Text> {cigarBinder}</Text>
+                            ) : null}
+                            {cigarFiller ? (
+                              <Text style={styles.detailItem}><Text style={styles.detailLabel}>Filler:</Text> {cigarFiller}</Text>
+                            ) : null}
+                          </View>
+                        </View>
+                      )}
+
+                      <View style={styles.field}>
+                        <Text style={styles.label}>Photo (optional)</Text>
+                        <Pressable style={styles.imagePickerBtn} onPress={() => handleAddImage(setCigarImage)}>
+                          {cigarImage ? (
+                            <Image source={{ uri: cigarImage }} style={styles.previewImage} />
+                          ) : (
+                            <Text style={styles.imagePickerText}>📷 Take photo or choose from library</Text>
+                          )}
+                        </Pressable>
+                        {cigarImage ? (
+                          <Pressable onPress={() => setCigarImage('')} style={styles.removeImageBtn}>
+                            <Text style={styles.removeImageText}>Remove photo</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    </>
+                  ) : null}
+                </>
+              ) : null}
 
               {validationHint ? <Text style={styles.validationHint}>{validationHint}</Text> : null}
 
-              <Pressable
-                style={[styles.primaryBtn, (!isCatalogValid || saving) && styles.primaryBtnDisabled]}
-                onPress={addFromCatalog}
-                disabled={saving}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: saving, busy: saving }}
-              >
-                {saving ? (
-                  <ActivityIndicator size="small" color={colors.textPrimary} />
-                ) : (
-                  <Text style={[styles.primaryBtnText, !isCatalogValid && styles.primaryBtnTextDisabled]}>Add to Cavaro</Text>
-                )}
-              </Pressable>
+              {hasPickedCigar ? (
+                <Pressable
+                  style={[styles.primaryBtn, (!isCatalogValid || saving) && styles.primaryBtnDisabled]}
+                  onPress={addFromCatalog}
+                  disabled={saving}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: saving, busy: saving }}
+                >
+                  {saving ? (
+                    <ActivityIndicator size="small" color={colors.textPrimary} />
+                  ) : (
+                    <Text style={[styles.primaryBtnText, !isCatalogValid && styles.primaryBtnTextDisabled]}>Add to Cavaro</Text>
+                  )}
+                </Pressable>
+              ) : null}
 
-              <Pressable onPress={() => openCustom('catalog_footer')} style={styles.customHintBtn} hitSlop={8}>
+              <Pressable onPress={() => openCustomFromSearch('catalog_footer')} style={styles.customHintBtn} hitSlop={8}>
                 <Text style={styles.customHintText}>Can&apos;t find your cigar? Enter it by hand</Text>
               </Pressable>
             </>
           ) : (
             <>
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Add custom cigar</Text>
-                <Text style={styles.sectionSubtitle}>Add a new cigar to the catalog and your Cavaro</Text>
+                <Text style={styles.sectionTitle}>Add it by hand</Text>
+                <Text style={styles.sectionSubtitle}>Only brand, name and size are needed. It goes into the catalog and your Cavaro.</Text>
               </View>
 
               <View style={styles.field}>
@@ -1097,18 +1295,6 @@ export default function AddCigar() {
               </View>
 
               <View style={styles.field}>
-                <Text style={styles.label}>Line / Series (optional)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={customLine}
-                  onChangeText={setCustomLine}
-                  placeholder="e.g. Blue Label, Series JJ"
-                  placeholderTextColor={colors.placeholderText}
-                  autoCapitalize="words"
-                />
-              </View>
-
-              <View style={styles.field}>
                 <Text style={styles.label}>Size *</Text>
                 <TextInput
                   style={[styles.input, customSize && !isValidSizeFormat(customSize) && styles.inputError]}
@@ -1121,94 +1307,143 @@ export default function AddCigar() {
                 {customSize && !isValidSizeFormat(customSize) && (
                   <Text style={styles.errorText}>Size must be #x## or #.#x## (e.g. 6x52, 7.5x50)</Text>
                 )}
+                <View style={[styles.chipWrap, styles.commonSizes]}>
+                  {COMMON_SIZES.map((s) => {
+                    const selected = customSize.trim() === s.value;
+                    return (
+                      <Pressable
+                        key={s.value}
+                        onPress={() => setCustomSize(s.value)}
+                        style={[styles.chip, selected && styles.chipSelected]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                      >
+                        <Text style={[styles.chipTitle, selected && styles.chipTextSelected]}>{s.label}</Text>
+                        <Text style={[styles.chipSub, selected && styles.chipTextSelected]}>{s.value}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.searchHint}>Tap a common size, or type the exact length x ring gauge.</Text>
               </View>
 
-              <View style={styles.field}>
-                <Text style={styles.label}>Quantity</Text>
-                <TextInput
-                  style={styles.input}
-                  value={customQuantity}
-                  onChangeText={setCustomQuantity}
-                  placeholder="1"
-                  placeholderTextColor={colors.placeholderText}
-                  keyboardType="number-pad"
-                />
-              </View>
-
-              <DatePickerField
-                label="Date added to Cavaro"
-                value={dateAdded}
-                onChange={setDateAdded}
-                placeholder="Today"
-                optional={false}
-              />
-
-              <View style={styles.field}>
-                <Text style={styles.label}>Description (optional)</Text>
-                <TextInput
-                  style={[styles.input, styles.textArea]}
-                  value={customDesc}
-                  onChangeText={setCustomDesc}
-                  placeholder="Cigar description"
-                  placeholderTextColor={colors.placeholderText}
-                  multiline
-                  numberOfLines={3}
-                  returnKeyType="done"
-                  blurOnSubmit={true}
-                />
-              </View>
-
-              <View ref={wrapperFieldRef} collapsable={false}>
-                <CreatableSelectField
-                  label="Wrapper (optional)"
-                  value={customWrapper}
-                  onChangeText={setCustomWrapper}
-                  options={blendOptions.wrapper}
-                  placeholder="e.g. Honduras"
-                  zIndex={3000}
-                  onOpen={() => handleBlendFieldOpen(wrapperFieldRef)}
-                />
-              </View>
-
-              <View ref={binderFieldRef} collapsable={false}>
-                <CreatableSelectField
-                  label="Binder (optional)"
-                  value={customBinder}
-                  onChangeText={setCustomBinder}
-                  options={blendOptions.binder}
-                  placeholder="e.g. Nicaragua"
-                  zIndex={2000}
-                  onOpen={() => handleBlendFieldOpen(binderFieldRef)}
-                />
-              </View>
-
-              <View ref={fillerFieldRef} collapsable={false}>
-                <CreatableSelectField
-                  label="Filler (optional)"
-                  value={customFiller}
-                  onChangeText={setCustomFiller}
-                  options={blendOptions.filler}
-                  placeholder="e.g. Honduras, Nicaragua"
-                  zIndex={1000}
-                  onOpen={() => handleBlendFieldOpen(fillerFieldRef)}
-                />
-              </View>
-
-              <View style={styles.field}>
-                <Text style={styles.label}>Photo (optional)</Text>
-                <Pressable style={styles.imagePickerBtn} onPress={() => handleAddImage(setCustomImage)}>
-                  {customImage ? (
-                    <Image source={{ uri: customImage }} style={styles.previewImage} />
-                  ) : (
-                    <Text style={styles.imagePickerText}>📷 Take photo or choose from library</Text>
-                  )}
-                </Pressable>
-                {customImage ? (
-                  <Pressable onPress={() => setCustomImage('')} style={styles.removeImageBtn}>
-                    <Text style={styles.removeImageText}>Remove photo</Text>
-                  </Pressable>
+              <Pressable
+                onPress={() => setShowCustomMore((v) => !v)}
+                style={styles.moreToggle}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showCustomMore }}
+              >
+                <Text style={styles.moreToggleText}>
+                  {showCustomMore ? 'Hide details' : 'More details'}
+                </Text>
+                {!showCustomMore ? (
+                  <Text style={styles.moreSummary}>Quantity, date, line, blend, description, photo</Text>
                 ) : null}
-              </View>
+              </Pressable>
+
+              {showCustomMore ? (
+                <>
+                <View style={styles.field}>
+                  <Text style={styles.label}>Quantity</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={customQuantity}
+                    onChangeText={setCustomQuantity}
+                    placeholder="1"
+                    placeholderTextColor={colors.placeholderText}
+                    keyboardType="number-pad"
+                  />
+                </View>
+
+                <DatePickerField
+                  label="Date added to Cavaro"
+                  value={dateAdded}
+                  onChange={setDateAdded}
+                  placeholder="Today"
+                  optional={false}
+                />
+
+                <View style={styles.field}>
+                  <Text style={styles.label}>Line / Series (optional)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={customLine}
+                    onChangeText={setCustomLine}
+                    placeholder="e.g. Blue Label, Series JJ"
+                    placeholderTextColor={colors.placeholderText}
+                    autoCapitalize="words"
+                  />
+                </View>
+
+                <View style={styles.field}>
+                  <Text style={styles.label}>Description (optional)</Text>
+                  <TextInput
+                    style={[styles.input, styles.textArea]}
+                    value={customDesc}
+                    onChangeText={setCustomDesc}
+                    placeholder="Cigar description"
+                    placeholderTextColor={colors.placeholderText}
+                    multiline
+                    numberOfLines={3}
+                    returnKeyType="done"
+                    blurOnSubmit={true}
+                  />
+                </View>
+
+                <View ref={wrapperFieldRef} collapsable={false}>
+                  <CreatableSelectField
+                    label="Wrapper (optional)"
+                    value={customWrapper}
+                    onChangeText={setCustomWrapper}
+                    options={blendOptions.wrapper}
+                    placeholder="e.g. Honduras"
+                    zIndex={3000}
+                    onOpen={() => handleBlendFieldOpen(wrapperFieldRef)}
+                  />
+                </View>
+
+                <View ref={binderFieldRef} collapsable={false}>
+                  <CreatableSelectField
+                    label="Binder (optional)"
+                    value={customBinder}
+                    onChangeText={setCustomBinder}
+                    options={blendOptions.binder}
+                    placeholder="e.g. Nicaragua"
+                    zIndex={2000}
+                    onOpen={() => handleBlendFieldOpen(binderFieldRef)}
+                  />
+                </View>
+
+                <View ref={fillerFieldRef} collapsable={false}>
+                  <CreatableSelectField
+                    label="Filler (optional)"
+                    value={customFiller}
+                    onChangeText={setCustomFiller}
+                    options={blendOptions.filler}
+                    placeholder="e.g. Honduras, Nicaragua"
+                    zIndex={1000}
+                    onOpen={() => handleBlendFieldOpen(fillerFieldRef)}
+                  />
+                </View>
+
+                <View style={styles.field}>
+                  <Text style={styles.label}>Photo (optional)</Text>
+                  <Pressable style={styles.imagePickerBtn} onPress={() => handleAddImage(setCustomImage)}>
+                    {customImage ? (
+                      <Image source={{ uri: customImage }} style={styles.previewImage} />
+                    ) : (
+                      <Text style={styles.imagePickerText}>📷 Take photo or choose from library</Text>
+                    )}
+                  </Pressable>
+                  {customImage ? (
+                    <Pressable onPress={() => setCustomImage('')} style={styles.removeImageBtn}>
+                      <Text style={styles.removeImageText}>Remove photo</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                </>
+              ) : null}
 
               {validationHint ? <Text style={styles.validationHint}>{validationHint}</Text> : null}
 
@@ -1487,6 +1722,179 @@ const styles = StyleSheet.create({
   },
   inputError: {
     borderColor: colors.dislike,
+  },
+  commonSizes: {
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  searchInput: {
+    marginBottom: 10,
+  },
+  searchHint: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.textMuted,
+    marginBottom: 16,
+  },
+  resultsList: {
+    backgroundColor: colors.cardBg,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    borderRadius: 12,
+    overflow: 'hidden',
+    marginBottom: 16,
+  },
+  resultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  resultRowLast: {
+    borderBottomWidth: 0,
+  },
+  resultRowPressed: {
+    backgroundColor: colors.borderLight,
+  },
+  resultThumb: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    resizeMode: 'contain',
+    backgroundColor: colors.screenBg,
+  },
+  resultThumbEmpty: {
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  resultText: {
+    flex: 1,
+  },
+  resultName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  resultMeta: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  noResults: {
+    backgroundColor: colors.cardBg,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    borderRadius: 12,
+    padding: 14,
+    gap: 8,
+    marginBottom: 16,
+  },
+  noResultsText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.textSecondary,
+  },
+  fieldErrorInline: {
+    fontSize: 13,
+    color: colors.dislike,
+    marginTop: 6,
+    marginBottom: 12,
+  },
+  pickedCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: colors.cardBg,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 20,
+  },
+  pickedImage: {
+    width: 56,
+    height: 56,
+    borderRadius: 8,
+    resizeMode: 'contain',
+    backgroundColor: colors.screenBg,
+  },
+  pickedText: {
+    flex: 1,
+  },
+  pickedBrand: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  pickedName: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginTop: 2,
+  },
+  pickedLine: {
+    fontSize: 13,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  changeText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.accent,
+  },
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    backgroundColor: colors.cardBg,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minWidth: 88,
+    alignItems: 'center',
+  },
+  chipSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  chipTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  chipSub: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  chipTextSelected: {
+    color: colors.screenBg,
+  },
+  moreToggle: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    gap: 10,
+    paddingVertical: 6,
+    marginBottom: 16,
+  },
+  moreToggleText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.accent,
+  },
+  moreSummary: {
+    fontSize: 14,
+    color: colors.textMuted,
   },
   errorText: {
     fontSize: 13,
