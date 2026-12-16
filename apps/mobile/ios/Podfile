@@ -80,6 +80,12 @@ target 'Cavaro' do
       # to Swift 5 to keep the old warning-only behaviour.
 
       target.build_configurations.each do |build_config|
+        # Xcode 27 rejects deployment targets below iOS 15 (e.g. RealmJS's 9.0).
+        target_version = build_config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+        if target_version && target_version.to_f < 15.1
+          build_config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.1'
+        end
+
         if build_config.build_settings['SWIFT_VERSION'].nil? ||
            build_config.build_settings['SWIFT_VERSION'].to_f >= 6.0
           build_config.build_settings['SWIFT_VERSION'] = '5.0'
