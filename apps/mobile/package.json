@@ -1,6 +1,6 @@
 {
   "name": "cavaro",
-  "version": "2.15.2",
+  "version": "2.16.0",
   "main": "index.js",
   "scripts": {
     "version:sync": "node scripts/sync-version.js",
