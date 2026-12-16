@@ -9,6 +9,7 @@
  */
 
 import { AppState, Platform } from 'react-native';
+import { logMetaSignup } from './metaAds';
 import * as Application from 'expo-application';
 import * as Device from 'expo-device';
 import AsyncStorage from 'expo-sqlite/kv-store';
@@ -150,6 +151,8 @@ export function trackScreen(screenName, params = {}) {
  */
 export function trackEvent(eventName, properties = {}) {
   capture(eventName, properties);
+  // The conversion Meta ads optimise toward. Email signups carry no method.
+  if (eventName === 'signup_success') logMetaSignup(properties.method || 'email');
 }
 
 /**

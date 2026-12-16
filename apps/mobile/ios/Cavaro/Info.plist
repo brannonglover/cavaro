@@ -34,12 +34,30 @@
 		<dict>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>fb__META_APP_ID__</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
 				<string>exp+cavaro</string>
 			</array>
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>FacebookAdvertiserIDCollectionEnabled</key>
+	<true/>
+	<key>FacebookAppID</key>
+	<string>__META_APP_ID__</string>
+	<key>FacebookAutoInitEnabled</key>
+	<false/>
+	<key>FacebookAutoLogAppEventsEnabled</key>
+	<true/>
+	<key>FacebookClientToken</key>
+	<string>__META_CLIENT_TOKEN__</string>
+	<key>FacebookDisplayName</key>
+	<string>Cavaro</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSMinimumSystemVersion</key>
@@ -57,6 +75,8 @@
 	<string>Allow Cavaro to use your camera to take photos of cigars.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Allow $(PRODUCT_NAME) to access your microphone</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>Cavaro uses this to see which of our ads brought you here, so we can spend less on ads that don't work. We never sell your data.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Allow Cavaro to access your photos to add cigar images.</string>
 	<key>UIApplicationSceneManifest</key>

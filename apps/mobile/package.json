@@ -1,6 +1,6 @@
 {
   "name": "cavaro",
-  "version": "2.15.1",
+  "version": "2.15.2",
   "main": "index.js",
   "scripts": {
     "version:sync": "node scripts/sync-version.js",
@@ -41,11 +41,13 @@
     "expo-splash-screen": "~0.29.24",
     "expo-sqlite": "~15.0.5",
     "expo-status-bar": "~2.0.0",
+    "expo-tracking-transparency": "~5.1.1",
     "expo-web-browser": "~14.0.2",
     "react": "18.3.1",
     "react-native": "0.76.9",
     "react-native-click-outside": "^0.1.1",
     "react-native-dropdown-picker": "^5.4.6",
+    "react-native-fbsdk-next": "^13.4.3",
     "react-native-gesture-handler": "~2.20.2",
     "react-native-iap": "^14.7.19",
     "react-native-nitro-modules": "^0.35.0",
