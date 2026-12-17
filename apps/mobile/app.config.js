@@ -22,6 +22,7 @@ function getVersionCode() {
 // which EAS builds as-is (these plugins only matter if you run expo prebuild).
 const META_APP_ID = "__META_APP_ID__";
 const META_CLIENT_TOKEN = "__META_CLIENT_TOKEN__";
+const META_CONFIGURED = /^\d+$/.test(META_APP_ID);
 const TRACKING_PERMISSION =
   "Cavaro uses this to see which of our ads brought you here, so we can spend less on ads that don't work. We never sell your data.";
 
@@ -95,7 +96,9 @@ module.exports = {
           appID: META_APP_ID,
           clientToken: META_CLIENT_TOKEN,
           displayName: "Cavaro",
-          scheme: `fb${META_APP_ID}`,
+          // App Store rejects a URL scheme that isn't valid (error 90158), so only
+          // register fb<id> once a real numeric App ID replaces the placeholder.
+          ...(META_CONFIGURED ? { scheme: `fb${META_APP_ID}` } : {}),
           isAutoInitEnabled: false,
           autoLogAppEventsEnabled: true,
           advertiserIDCollectionEnabled: true,
