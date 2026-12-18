@@ -102,10 +102,15 @@ module.exports = {
           isAutoInitEnabled: false,
           autoLogAppEventsEnabled: true,
           advertiserIDCollectionEnabled: true,
-          iosUserTrackingPermission: TRACKING_PERMISSION,
+          // Only ask for tracking once Meta is really set up: a tracking usage
+          // string makes App Store Connect require "used for tracking" privacy
+          // answers, and the reviewer then expects to see the ATT prompt.
+          ...(META_CONFIGURED ? { iosUserTrackingPermission: TRACKING_PERMISSION } : {}),
         },
       ],
-      ["expo-tracking-transparency", { userTrackingPermission: TRACKING_PERMISSION }],
+      ...(META_CONFIGURED
+        ? [["expo-tracking-transparency", { userTrackingPermission: TRACKING_PERMISSION }]]
+        : []),
     ],
     extra: {
       eas: {

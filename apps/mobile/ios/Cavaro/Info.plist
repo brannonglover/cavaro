@@ -69,8 +69,6 @@
 	<string>Allow Cavaro to use your camera to take photos of cigars.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Allow $(PRODUCT_NAME) to access your microphone</string>
-	<key>NSUserTrackingUsageDescription</key>
-	<string>Cavaro uses this to see which of our ads brought you here, so we can spend less on ads that don't work. We never sell your data.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Allow Cavaro to access your photos to add cigar images.</string>
 	<key>UIApplicationSceneManifest</key>

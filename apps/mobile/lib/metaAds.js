@@ -10,6 +10,9 @@
  *
  * The App ID and Client Token also live in ios/Cavaro/Info.plist and
  * android/app/src/main/res/values/strings.xml; keep all three in step.
+ * When you fill them in, also add NSUserTrackingUsageDescription back to
+ * Info.plist (iOS crashes if the ATT prompt is requested without it) and
+ * mark the data as "used for tracking" in App Store Connect's App Privacy.
  * Neither is a secret: Meta ships both inside every app that uses the SDK.
  */
 
